@@ -5,10 +5,11 @@
   "description": "CompetitorPulse AI — Autonomous competitor research & GTM battlecard generator on Cloudflare Pages Edge Runtime.",
   "scripts": {
     "dev": "next dev",
-    "build": "npx @cloudflare/next-on-pages",
-    "pages:build": "npx @cloudflare/next-on-pages",
+    "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "pages:build": "npx @cloudflare/next-on-pages",
+    "deploy": "npx @cloudflare/next-on-pages && npx wrangler deploy"
   },
   "dependencies": {
     "react": "^18",
