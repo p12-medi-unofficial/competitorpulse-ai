@@ -30,6 +30,8 @@
     --signal-red: EF4444;
     --text-terminal: 22C37E;
     --signal-rose: FB7185;
+    --font-plus-jakarta: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+    --font-jetbrains-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 
   * {
