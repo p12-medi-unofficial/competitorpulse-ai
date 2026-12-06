@@ -322,16 +322,16 @@ export default {
     if (pathname === "/api/analyze" && request.method === "GET") {
       return jsonResponse({
         status: "ok",
-        hasOlostepKey: Boolean(env.OLOSTEP_API_KEY?.trim()),
-        hasOpenRouterKey: Boolean(env.OPENROUTER_API_KEY?.trim()),
+        hasOlostepKey: Boolean((env.OLOSTEP_API_KEY || "").replace(/\s+/g, "").trim()),
+        hasOpenRouterKey: Boolean((env.OPENROUTER_API_KEY || "").replace(/\s+/g, "").trim()),
       });
     }
 
     // Analyze endpoint
     if (pathname === "/api/analyze" && request.method === "POST") {
       try {
-        const oloKey = env.OLOSTEP_API_KEY?.trim();
-        const orKey = env.OPENROUTER_API_KEY?.trim();
+        const oloKey = (env.OLOSTEP_API_KEY || "").replace(/\s+/g, "").trim();
+        const orKey = (env.OPENROUTER_API_KEY || "").replace(/\s+/g, "").trim();
 
         if (!oloKey || !orKey) {
           return jsonResponse(

@@ -57,8 +57,8 @@ interface BattlecardSchema {
 export async function GET(): Promise<Response> {
   const body = JSON.stringify({
     status: "ok",
-    hasOlostepKey: Boolean(process.env.OLOSTEP_API_KEY?.trim()),
-    hasOpenRouterKey: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
+    hasOlostepKey: Boolean((process.env.OLOSTEP_API_KEY || "").replace(/\s+/g, "").trim()),
+    hasOpenRouterKey: Boolean((process.env.OPENROUTER_API_KEY || "").replace(/\s+/g, "").trim()),
   });
   return new Response(body, {
     status: 200,
@@ -343,8 +343,8 @@ function stripCodeFences(raw: string): string {
 export async function POST(req: Request): Promise<Response> {
   try {
     // Read keys cleanly from process.env, trimming any accidental whitespace.
-    const oloKey = process.env.OLOSTEP_API_KEY?.trim();
-    const orKey = process.env.OPENROUTER_API_KEY?.trim();
+    const oloKey = (process.env.OLOSTEP_API_KEY || "").replace(/\s+/g, "").trim();
+    const orKey = (process.env.OPENROUTER_API_KEY || "").replace(/\s+/g, "").trim();
 
     if (!oloKey || !orKey) {
       return new Response(
