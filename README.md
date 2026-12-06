@@ -1,4 +1,4 @@
-# CompetitorPulse AI
+# CompetitorPulse AI 💻
 
 **Autonomous competitor research & GTM battlecard generator — Cloudflare Pages Edge Runtime.**
 
