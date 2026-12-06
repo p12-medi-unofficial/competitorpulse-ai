@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 
 // Cloudflare Pages Edge Runtime compatibility (CRITICAL).
 export const runtime = "edge";
@@ -328,112 +329,135 @@ function stripCodeFences(raw: string): string {
  * Edge API route: POST /api/analyze
  */
 export async function POST(req: NextRequest): Promise<Response> {
-  const oloKey = process.env.OLOSTEP_API_KEY;
-  const orKey = process.env.OPENROUTER_API_KEY;
+  try {
+    // Read API keys from Cloudflare Workers Edge env context first,
+    // falling back to process.env for local/dev (Node/Next.js) environments.
+    let cfEnv: Record<string, string | undefined> | undefined;
+    try {
+      const mod = await import("@cloudflare/next-on-pages");
+      const rawEnv = mod.getRequestContext?.().env;
+      cfEnv = rawEnv as Record<string, string | undefined> | undefined;
+    } catch {
+      cfEnv = undefined;
+    }
 
-  if (!oloKey || !orKey) {
-    return Response.json(
-      { error: "Missing OLOSTEP_API_KEY or OPENROUTER_API_KEY environment variables" },
+    const oloKey =
+      (cfEnv && cfEnv.OLOSTEP_API_KEY) || process.env.OLOSTEP_API_KEY;
+    const orKey =
+      (cfEnv && cfEnv.OPENROUTER_API_KEY) || process.env.OPENROUTER_API_KEY;
+
+    if (!oloKey || !orKey) {
+      return NextResponse.json(
+        { error: "Missing OLOSTEP_API_KEY or OPENROUTER_API_KEY environment variables" },
+        { status: 500 },
+      );
+    }
+
+    let body: AnalyzeBody;
+    try {
+      body = (await req.json()) as AnalyzeBody;
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+
+    const normalized = normalizeTargetUrl(body.targetUrl || "");
+    if (!normalized) {
+      return NextResponse.json({ error: "Invalid targetUrl" }, { status: 400 });
+    }
+
+    const { url: targetUrl, origin } = normalized;
+
+    // Phase 1: Multi-page live crawl via Olostep (parallel, Promise.allSettled)
+    const crawlTargets = [
+      { name: "Homepage", url: targetUrl },
+      { name: "Pricing", url: `${origin}/pricing` },
+      { name: "About", url: `${origin}/about` },
+    ];
+
+    const settled = await Promise.allSettled(
+      crawlTargets.map(({ name, url }) =>
+        scrapeViaOlostep(url, oloKey).then((page) => ({ ...page, name })),
+      ),
+    );
+
+    const pages: CrawledPage[] = settled.map((result, index) => {
+      if (result.status === "fulfilled") return result.value;
+      return {
+        name: crawlTargets[index].name,
+        url: crawlTargets[index].url,
+        success: false,
+        error: result.reason instanceof Error ? result.reason.message : "Unknown error",
+      };
+    });
+
+    const { combined, sources } = combineCrawledMarkdown(pages);
+
+    // Crawl evidence stats for the inspect drawer
+    const crawlStats = {
+      totalChars: pages.reduce((acc, p) => acc + (p.markdown ? p.markdown.length : 0), 0),
+      pages: pages.map((p) => ({
+        label: p.name,
+        url: p.url,
+        chars: p.markdown ? p.markdown.length : 0,
+        preview: p.markdown ? p.markdown.slice(0, 600).trim() : "",
+      })),
+    };
+
+    const successfulPages = pages.filter((p) => p.success);
+    if (successfulPages.length === 0) {
+      return NextResponse.json(
+        {
+          error: "Olostep crawl failed on all pages",
+          detail: pages
+            .map((p) => `${p.name}: ${p.error || "unknown error"}`)
+            .join("; "),
+          pages,
+        },
+        { status: 422 },
+      );
+    }
+
+    // Fallback: if Pricing / About came back empty but Homepage succeeded,
+    // proceed smoothly to OpenRouter with whatever we have.
+
+    // Phase 2: Strategic synthesis via OpenRouter
+    let battlecard: BattlecardSchema;
+    try {
+      battlecard = await synthesizeBattlecard(
+        combined,
+        sources,
+        orKey,
+        body.userProductContext,
+      );
+    } catch (err: unknown) {
+      return NextResponse.json(
+        {
+          error: "OpenRouter synthesis failed",
+          detail: err instanceof Error ? err.message : String(err),
+          pages,
+        },
+        { status: 502 },
+      );
+    }
+
+    // Enrich with crawl metadata
+    battlecard.crawledSources = sources;
+    battlecard.domain = new URL(targetUrl).hostname;
+
+    return NextResponse.json({
+      success: true,
+      targetUrl,
+      crawledPages: pages,
+      crawlStats,
+      battlecard,
+    });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      {
+        error: err instanceof Error ? err.message : "Unexpected Edge error",
+        detail: String(err),
+      },
       { status: 500 },
     );
   }
-
-  let body: AnalyzeBody;
-  try {
-    body = (await req.json()) as AnalyzeBody;
-  } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
-
-  const normalized = normalizeTargetUrl(body.targetUrl || "");
-  if (!normalized) {
-    return Response.json({ error: "Invalid targetUrl" }, { status: 400 });
-  }
-
-  const { url: targetUrl, origin } = normalized;
-
-  // Phase 1: Multi-page live crawl via Olostep (parallel, Promise.allSettled)
-  const crawlTargets = [
-    { name: "Homepage", url: targetUrl },
-    { name: "Pricing", url: `${origin}/pricing` },
-    { name: "About", url: `${origin}/about` },
-  ];
-
-  const settled = await Promise.allSettled(
-    crawlTargets.map(({ name, url }) =>
-      scrapeViaOlostep(url, oloKey).then((page) => ({ ...page, name })),
-    ),
-  );
-
-  const pages: CrawledPage[] = settled.map((result, index) => {
-    if (result.status === "fulfilled") return result.value;
-    return {
-      name: crawlTargets[index].name,
-      url: crawlTargets[index].url,
-      success: false,
-      error: result.reason instanceof Error ? result.reason.message : "Unknown error",
-    };
-  });
-
-  const { combined, sources } = combineCrawledMarkdown(pages);
-
-  // Crawl evidence stats for the inspect drawer
-  const crawlStats = {
-    totalChars: pages.reduce((acc, p) => acc + (p.markdown ? p.markdown.length : 0), 0),
-    pages: pages.map((p) => ({
-      label: p.name,
-      url: p.url,
-      chars: p.markdown ? p.markdown.length : 0,
-      preview: p.markdown ? p.markdown.slice(0, 600).trim() : "",
-    })),
-  };
-
-  const successfulPages = pages.filter((p) => p.success);
-  if (successfulPages.length === 0) {
-    return Response.json(
-      {
-        error: "Olostep crawl failed on all pages",
-        detail: pages
-          .map((p) => `${p.name}: ${p.error || "unknown error"}`)
-          .join("; "),
-        pages,
-      },
-      { status: 422 },
-    );
-  }
-
-  // Fallback: if Pricing / About came back empty but Homepage succeeded,
-  // proceed smoothly to OpenRouter with whatever we have.
-
-  // Phase 2: Strategic synthesis via OpenRouter
-  let battlecard: BattlecardSchema;
-  try {
-    battlecard = await synthesizeBattlecard(
-      combined,
-      sources,
-      orKey,
-      body.userProductContext,
-    );
-  } catch (err: unknown) {
-    return Response.json(
-      {
-        error: "OpenRouter synthesis failed",
-        detail: err instanceof Error ? err.message : String(err),
-        pages,
-      },
-      { status: 502 },
-    );
-  }
-
-  // Enrich with crawl metadata
-  battlecard.crawledSources = sources;
-  battlecard.domain = new URL(targetUrl).hostname;
-
-  return Response.json({
-    success: true,
-    targetUrl,
-    crawledPages: pages,
-    crawlStats,
-    battlecard,
-  });
 }
