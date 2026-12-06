@@ -2,26 +2,189 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@media (prefers-color-scheme: dark) {
+@layer base {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: 09090B;
+    --foreground: FAF9F9;
+    --card: 111113;
+    --card-foreground: FAF9F9;
+    --hairline: 27272A;
+    --muted: 71717A;
+    --muted-foreground: A1A1AA;
+    --popover: 09090B;
+    --popover-foreground: FAF9F9;
+    --primary: FAF9F9;
+    --primary-foreground: 09090B;
+    --secondary: 18181B;
+    --secondary-foreground: FAF9F9;
+    --accent: 18181B;
+    --accent-foreground: FAF9F9;
+    --destructive: EF4444;
+    --destructive-foreground: FAF9F9;
+    --border: 27272A;
+    --input: 27272A;
+    --ring: EF4444;
+    --radius: 0.375rem;
+    --signal-emerald: 10B981;
+    --signal-amber: F59E0B;
+    --signal-red: EF4444;
+    --text-terminal: 22C37E;
+  }
+
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    @apply bg-[#09090B] text-zinc-100 antialiased;
+    font-feature-settings: "rlig" 1, "calt" 1;
+    font-family: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  ::selection {
+    background: #10B981;
+    color: #000000;
   }
 }
 
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+@layer utilities {
+  .bg-grid-pattern {
+    background-image: radial-gradient(#27272A 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
+  .text-terminal {
+    color: #22C37E;
+  }
+
+  .text-signal-emerald {
+    color: #10B981;
+  }
+
+  .text-signal-amber {
+    color: #F59E0B;
+  }
+
+  .border-hairline {
+    border: 1px solid #27272A;
+  }
+
+  .shadow-obsidian {
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.02);
+  }
+
+  .font-display {
+    font-family: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  .font-mono-display {
+    font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  .cursor-blink {
+    display: inline-block;
+    animation: blink 1s step-end infinite;
+  }
+
+  .scan-line {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .scan-line::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(16, 185, 129, 0.06), transparent);
+    animation: scan 2s linear infinite;
+  }
+
+  @keyframes blink {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes scan {
+    100% {
+      left: 100%;
+    }
+  }
 }
 
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
+@layer components {
+  .card {
+    @apply rounded-md border border-zinc-800 bg-[#111113] text-zinc-100 shadow-obsidian;
+  }
+
+  .input {
+    @apply flex h-10 w-full rounded-md border border-zinc-700 bg-[#141417] px-3 py-2 text-white placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center rounded-md border bg-transparent px-4 py-2 text-sm font-medium ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50;
+    border-color: transparent;
+  }
+
+  .btn-primary {
+    @apply btn bg-primary text-primary-foreground hover:bg-primary/90;
+  }
+
+  .btn-secondary {
+    @apply btn bg-secondary text-secondary-foreground hover:bg-secondary/80;
+  }
+
+  .btn-destructive {
+    @apply btn bg-destructive text-destructive-foreground hover:bg-destructive/90;
+  }
+
+  .btn-outline {
+    @apply btn border bg-background hover:bg-accent hover:text-accent-foreground;
+  }
+
+  .btn-ghost {
+    @apply btn hover:bg-accent hover:text-accent-foreground;
+  }
+
+  .toast {
+    @apply fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-auto;
+  }
+
+  .toast-item {
+    @apply flex items-center gap-3 rounded-md border border-zinc-800 bg-[#111113] px-4 py-3 shadow-lg;
+  }
+
+  .terminal-step {
+    @apply flex items-start gap-3 pl-4 relative border-l border-border;
+  }
+
+  .terminal-step.done::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 1px;
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    background-color: #10B981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
+  }
+
+  .terminal-step.pending::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 1px;
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    background-color: #27272A;
   }
 }
