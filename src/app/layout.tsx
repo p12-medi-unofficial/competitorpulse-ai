@@ -19,7 +19,7 @@ const jetBrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "CompetitorPulse AI",
   description:
-    "Autonomous competitor research & GTM battlecard generator — Agents / Automation track.",
+    "Autonomous competitive intelligence agent — Cloudflare Pages Edge Runtime.",
 };
 
 export default function RootLayout({
@@ -30,6 +30,8 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${plusJakarta.variable} dark`}>
       <body className={`bg-[#09090B] text-zinc-100 antialiased min-h-screen ${jetBrainsMono.variable}`}>
+        <div className="spotlight-glow" />
+        <div className="bg-grid-arch fixed inset-0 pointer-events-none z-0" />
         {children}
       </body>
     </html>

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { Header } from "./components/Header";
+import { Hero } from "./components/Hero";
 import { CommandInput } from "./components/CommandInput";
 import { TelemetryFeed } from "./components/TelemetryFeed";
 import { Battlecard } from "./components/Battlecard";
@@ -51,13 +52,30 @@ export default function Page() {
   const [isRunning, setIsRunning] = useState(false);
   const [status, setStatus] = useState<"idle" | "running" | "done" | "error">("idle");
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [startTime, setStartTime] = useState<number | null>(null);
   const [battlecard, setBattlecard] = useState<BattlecardData | null>(null);
-  const [crawlStats, setCrawlStats] = useState<{
-    totalChars: number;
-    pages: Array<{ label: string; url: string; chars: number; preview: string }>;
-  } | null>(null);
+  const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
+
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (isRunning && startTime === null) {
+      setStartTime(Date.now());
+    }
+    if (!isRunning && startTime !== null) {
+      setStartTime(null);
+    }
+  }, [isRunning, startTime]);
+
+  useEffect(() => {
+    if (!startTime) return;
+    timerRef.current = setInterval(() => {
+      setElapsed((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timerRef.current!);
+  }, [startTime]);
 
   const analyze = useCallback(async () => {
     if (!url.trim()) return;
@@ -68,7 +86,6 @@ export default function Page() {
     setError(null);
     setErrorDetail(null);
     setBattlecard(null);
-    setCrawlStats(null);
 
     try {
       // Step 1: dispatch crawlers
@@ -97,7 +114,6 @@ export default function Page() {
 
       const data: AnalyzeResponse = await res.json();
       setBattlecard(data.battlecard);
-      if (data.crawlStats) setCrawlStats(data.crawlStats);
       setStatus("done");
     } catch (err: unknown) {
       setStatus("error");
@@ -109,7 +125,6 @@ export default function Page() {
 
   const handleLoadScan = useCallback((scan: { targetUrl: string; companyName: string }) => {
     setUrl(scan.targetUrl);
-    // Company name prefill isn't stored fully; we keep URL and re-run on analyze if needed
   }, []);
 
   const handleDownload = useCallback(() => {
@@ -129,18 +144,15 @@ export default function Page() {
   const handleCopy = useCallback(() => {
     if (!battlecard) return;
     const md = generateMarkdown(battlecard);
-    navigator.clipboard.writeText(md).then(() => {
-      // Toast handled via ExportBar internally if we wired it; here we just rely on copy
-    });
+    navigator.clipboard.writeText(md);
   }, [battlecard]);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-[#09090B] text-zinc-100">
       <Header />
 
-      <main className="relative">
-        {/* Subtle grid texture overlay */}
-        <div className="fixed inset-0 pointer-events-none bg-grid-pattern z-0" />
+      <main className="relative z-10">
+        <Hero />
 
         <CommandInput
           url={url}
@@ -154,18 +166,19 @@ export default function Page() {
         <TelemetryFeed
           status={status}
           currentStepIndex={currentStepIndex}
+          elapsed={elapsed}
         />
 
         {error && (
-          <div className="max-w-4xl mx-auto px-6 mb-4">
-            <div className="card p-4 border-destructive/20">
+          <div className="max-w-4xl mx-auto px-6 mb-6">
+            <div className="card-glass-simple p-5 border-rose-500/20">
               <div className="flex items-start gap-3">
-                <AlertIcon className="w-4 h-4 text-destructive mt-0.5 shrink-0" />
+                <AlertIcon className="w-4 h-4 text-rose-400 mt-0.5 shrink-0" />
                 <div>
-                  <p className="text-sm font-mono-display text-destructive font-bold">Analysis Error</p>
-                  <p className="text-xs text-muted-foreground mt-1">{error}</p>
+                  <p className="text-sm font-mono-display font-bold text-rose-400">Analysis Error</p>
+                  <p className="text-xs text-zinc-400 font-mono-display mt-1">{error}</p>
                   {errorDetail && (
-                    <p className="text-xs text-zinc-400 font-mono-display mt-1">{errorDetail}</p>
+                    <p className="text-xs text-zinc-500 font-mono-display mt-1">{errorDetail}</p>
                   )}
                 </div>
               </div>
@@ -177,7 +190,6 @@ export default function Page() {
           <>
             <Battlecard
               data={battlecard}
-              crawlStats={crawlStats}
               onCopyMarkdown={handleCopy}
               onDownloadMarkdown={handleDownload}
             />
@@ -192,14 +204,17 @@ export default function Page() {
         )}
 
         {!battlecard && status === "idle" && (
-          <div className="max-w-2xl mx-auto px-6 py-20 text-center">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded border border-hairline bg-card mb-6">
-              <div className="font-mono-display text-xs font-bold text-muted-foreground">▶</div>
+          <div className="max-w-2xl mx-auto px-6 py-24 text-center">
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-xl border border-white/[0.10] bg-[#0A0A0C] mb-6">
+              <div className="font-mono-display text-xs font-bold text-zinc-500">▶</div>
             </div>
-            <h3 className="text-lg font-bold tracking-tight mb-3">Ready to analyze a competitor.</h3>
-            <p className="text-muted-foreground text-sm max-w-lg mx-auto">
-              Enter a competitor URL above to launch the autonomous research pipeline — Olostep crawling +
-              OpenRouter strategic synthesis — and receive a complete GTM battlecard.
+            <h3 className="text-xl font-bold tracking-tight text-zinc-100 mb-4">
+              Ready to analyze a competitor.
+            </h3>
+            <p className="text-zinc-400 text-sm max-w-lg mx-auto leading-relaxed">
+              Enter a competitor URL above to launch the autonomous research
+              pipeline — Olostep edge crawling + OpenRouter strategic synthesis
+              — and receive a complete GTM battlecard.
             </p>
           </div>
         )}
