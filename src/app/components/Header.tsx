@@ -22,7 +22,7 @@ export function Header() {
             OLOSTEP + OPENROUTER EDGE
           </span>
           <Link
-            href="https://github.com"
+            href="https://github.com/p12-medi-unofficial/competitorpulse-ai"
             target="_blank"
             rel="noopener noreferrer"
             className="btn-ghost text-xs px-3 py-1.5 border border-hairline text-muted-foreground hover:text-foreground hover:border-muted-foreground"
