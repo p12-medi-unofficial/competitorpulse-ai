@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "pages:build": "npx @cloudflare/next-on-pages",
-    "deploy": "npx @cloudflare/next-on-pages && npx wrangler deploy"
+    "deploy": "npx @cloudflare/next-on-pages && node -e \"require('fs').writeFileSync('.vercel/output/static/.assetsignore', '_worker.js\\n')\" && npx wrangler deploy"
   },
   "dependencies": {
     "react": "^18",
