@@ -1,6 +1,3 @@
-import type { NextRequest } from "next/server";
-import { NextResponse } from "next/server";
-
 // Cloudflare Pages Edge Runtime compatibility (CRITICAL).
 export const runtime = "edge";
 
@@ -52,6 +49,21 @@ interface BattlecardSchema {
     killerFeatureToBuild: string;
     coldOutreachPitch: string;
   };
+}
+
+/**
+ * Health check: verify Edge Worker is booting and seeing secrets.
+ */
+export async function GET(): Promise<Response> {
+  const body = JSON.stringify({
+    status: "ok",
+    hasOlostepKey: Boolean(process.env.OLOSTEP_API_KEY?.trim()),
+    hasOpenRouterKey: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
+  });
+  return new Response(body, {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 /**
@@ -328,28 +340,21 @@ function stripCodeFences(raw: string): string {
 /**
  * Edge API route: POST /api/analyze
  */
-export async function POST(req: NextRequest): Promise<Response> {
+export async function POST(req: Request): Promise<Response> {
   try {
-    // Read API keys from Cloudflare Workers Edge env context first,
-    // falling back to process.env for local/dev (Node/Next.js) environments.
-    let cfEnv: Record<string, string | undefined> | undefined;
-    try {
-      const mod = await import("@cloudflare/next-on-pages");
-      const rawEnv = mod.getRequestContext?.().env;
-      cfEnv = rawEnv as Record<string, string | undefined> | undefined;
-    } catch {
-      cfEnv = undefined;
-    }
-
-    const oloKey =
-      (cfEnv && cfEnv.OLOSTEP_API_KEY) || process.env.OLOSTEP_API_KEY;
-    const orKey =
-      (cfEnv && cfEnv.OPENROUTER_API_KEY) || process.env.OPENROUTER_API_KEY;
+    // Read keys cleanly from process.env, trimming any accidental whitespace.
+    const oloKey = process.env.OLOSTEP_API_KEY?.trim();
+    const orKey = process.env.OPENROUTER_API_KEY?.trim();
 
     if (!oloKey || !orKey) {
-      return NextResponse.json(
-        { error: "Missing OLOSTEP_API_KEY or OPENROUTER_API_KEY environment variables" },
-        { status: 500 },
+      return new Response(
+        JSON.stringify({
+          error: "Missing OLOSTEP_API_KEY or OPENROUTER_API_KEY environment variables",
+        }),
+        {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        },
       );
     }
 
@@ -357,12 +362,18 @@ export async function POST(req: NextRequest): Promise<Response> {
     try {
       body = (await req.json()) as AnalyzeBody;
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      return new Response(
+        JSON.stringify({ error: "Invalid JSON body" }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
     }
 
     const normalized = normalizeTargetUrl(body.targetUrl || "");
     if (!normalized) {
-      return NextResponse.json({ error: "Invalid targetUrl" }, { status: 400 });
+      return new Response(
+        JSON.stringify({ error: "Invalid targetUrl" }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
     }
 
     const { url: targetUrl, origin } = normalized;
@@ -405,15 +416,15 @@ export async function POST(req: NextRequest): Promise<Response> {
 
     const successfulPages = pages.filter((p) => p.success);
     if (successfulPages.length === 0) {
-      return NextResponse.json(
-        {
+      return new Response(
+        JSON.stringify({
           error: "Olostep crawl failed on all pages",
           detail: pages
             .map((p) => `${p.name}: ${p.error || "unknown error"}`)
             .join("; "),
           pages,
-        },
-        { status: 422 },
+        }),
+        { status: 422, headers: { "Content-Type": "application/json" } },
       );
     }
 
@@ -430,13 +441,13 @@ export async function POST(req: NextRequest): Promise<Response> {
         body.userProductContext,
       );
     } catch (err: unknown) {
-      return NextResponse.json(
-        {
+      return new Response(
+        JSON.stringify({
           error: "OpenRouter synthesis failed",
           detail: err instanceof Error ? err.message : String(err),
           pages,
-        },
-        { status: 502 },
+        }),
+        { status: 502, headers: { "Content-Type": "application/json" } },
       );
     }
 
@@ -444,20 +455,26 @@ export async function POST(req: NextRequest): Promise<Response> {
     battlecard.crawledSources = sources;
     battlecard.domain = new URL(targetUrl).hostname;
 
-    return NextResponse.json({
-      success: true,
-      targetUrl,
-      crawledPages: pages,
-      crawlStats,
-      battlecard,
-    });
-  } catch (err: unknown) {
-    return NextResponse.json(
+    return new Response(
+      JSON.stringify({
+        success: true,
+        targetUrl,
+        crawledPages: pages,
+        crawlStats,
+        battlecard,
+      }),
       {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+  } catch (err: unknown) {
+    return new Response(
+      JSON.stringify({
         error: err instanceof Error ? err.message : "Unexpected Edge error",
         detail: String(err),
-      },
-      { status: 500 },
+      }),
+      { status: 500, headers: { "Content-Type": "application/json" } },
     );
   }
 }
